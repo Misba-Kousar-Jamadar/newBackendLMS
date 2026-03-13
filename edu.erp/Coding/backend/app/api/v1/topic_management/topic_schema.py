@@ -29,7 +29,7 @@ class TopicCreateRequest(BaseModel):
     academic_batch_id: int
     semester_id: int
     course_id: int
-    created_by: int
+    created_by: Optional[int] = 1
     
 class TopicListRequest(BaseModel):
     course_id: int
@@ -60,3 +60,4 @@ class TopicScheduleRequest(BaseModel):
 # ✅ Update instructor for a topic  
 class UpdateInstructorRequest(BaseModel):
     course_instructor_id: int
+

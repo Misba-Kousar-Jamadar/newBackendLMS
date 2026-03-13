@@ -1,24 +1,26 @@
 from fastapi import FastAPI
-from .api.v1.routes import router as api_router
 from fastapi.middleware.cors import CORSMiddleware
 from .db.models import Base
 from .core.database import engine
 
-# Disabled auto table creation - database schema is already finalized in HeidiSQL
-# Base.metadata.create_all(bind=engine)
+from app.api.v1.routes import router as api_router
+from app.api.v1.topic_management.topic_routes import router as topic_router
 
-app = FastAPI()
+app = FastAPI(
+    title="Swagger UI",
+    description="API documentation for IonCudos",
+)
 
-# Configuration for CORS - allows your React frontend to communicate with the backend
 origins = [
-    "http://localhost:3000",   # React frontend
-    "http://localhost",
+    "http://localhost:3000",
+    "http://127.0.0.1:8000",
+    "http://localhost:3002",
 ]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,    # REQUIRED for cookies/auth tokens
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -32,4 +34,4 @@ def read_root():
 
 @app.get("/")
 def read_root():
-    return {"Hello": "World"}
+    return {"message": "Welcome to IonCudos API"}

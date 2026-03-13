@@ -1,4 +1,5 @@
 from urllib import request
+print("🔥 Topic Router Loaded")
 
 from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.orm import Session
@@ -29,7 +30,9 @@ from .topic_schema import (
     UpdateInstructorRequest
 )
 
-router = APIRouter()
+router = APIRouter(
+    tags=["Topic Management"]
+)
 
 # Helper function to return success response
 def success_response(data, message="Success"):
@@ -341,7 +344,6 @@ def topic_list(request: TopicListRequest, db: Session = Depends(get_db)):
 # -----------------------------
 @router.put("/update_topic/{topic_id}")
 def update_topic(topic_id: int, request: TopicCreateRequest, db: Session = Depends(get_db)):
-
     topic = db.query(CudosTopic).filter(
         CudosTopic.topic_id == topic_id
     ).first()
@@ -361,12 +363,14 @@ def update_topic(topic_id: int, request: TopicCreateRequest, db: Session = Depen
 
         db.commit()
         db.refresh(topic)
+        print(f"✅ Topic {topic_id} updated successfully")
 
-        return {"message": "Topic updated successfully"}
+        return {"message": "Topic updated successfully", "topic_id": topic_id}
 
     except Exception as e:
         db.rollback()
-        raise HTTPException(status_code=500, detail=str(e))
+        print(f"❌ update_topic/{topic_id} ERROR: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Update failed: {str(e)}")
 
 
 # -----------------------------
@@ -399,10 +403,10 @@ def delete_topic(topic_id: int, db: Session = Depends(get_db)):
 # -----------------------------
 # GET INSTRUCTOR LIST
 # -----------------------------
-@router.post("/instructor_list")
+@router.get("/instructor_list")
 def instructor_list(db: Session = Depends(get_db)):
     try:
-
+        # First try to get instructors from CudosMapCourseToCourseInstructor with DISTINCT
         instructors = db.query(
             CudosMapCourseToCourseInstructor.course_instructor_id,
             IEMSUsers.first_name,
@@ -410,48 +414,78 @@ def instructor_list(db: Session = Depends(get_db)):
         ).join(
             IEMSUsers,
             IEMSUsers.id == CudosMapCourseToCourseInstructor.course_instructor_id
-        ).all()
+        ).distinct().all()
 
-        return [
-            {
-                "value": inst.course_instructor_id,
-                "label": f"{inst.first_name} {inst.last_name}"
-            }
-            for inst in instructors
-        ]
+        # If no instructors found, fallback to all users from IEMSUsers
+        if not instructors:
+            users = db.query(IEMSUsers).all()
+            return [
+                {
+                    "value": u.id,
+                    "label": f"{u.first_name} {u.last_name}".strip() or u.username
+                }
+                for u in users
+            ]
+
+        # Use a dict to remove duplicates by instructor_id
+        seen = {}
+        result = []
+        for inst in instructors:
+            if inst.course_instructor_id not in seen:
+                seen[inst.course_instructor_id] = True
+                result.append({
+                    "value": inst.course_instructor_id,
+                    "label": f"{inst.first_name} {inst.last_name}".strip()
+                })
+
+        return result
 
     except Exception as e:
-        print("Error:", e)
-        raise HTTPException(status_code=500, detail=str(e))
+        print("Error in instructor_list:", e)
+        # Fallback: get all users from IEMSUsers
+        try:
+            users = db.query(IEMSUsers).all()
+            return [
+                {
+                    "value": u.id,
+                    "label": f"{u.first_name} {u.last_name}".strip() or u.username
+                }
+                for u in users
+            ]
+        except Exception as fallback_error:
+            print("Fallback error:", fallback_error)
+            raise HTTPException(status_code=500, detail=str(e))
 # -----------------------------
 # UPDATE INSTRUCTOR
 # -----------------------------
 @router.put("/update_instructor/{mapping_id}")
 def update_instructor(
     mapping_id: int,
-    request: UpdateInstructorRequest,
+    request:UpdateInstructorRequest,
     db: Session = Depends(get_db)
 ):
+    try:
 
-    print("Mapping ID:", mapping_id)
-    print("Instructor ID:", request.course_instructor_id)    
+        mapping = db.query(LMSMapInstructorTopic).filter(
+            LMSMapInstructorTopic.inst_map_id == mapping_id
+        ).first()
 
-    mapping = db.query(LMSMapInstructorTopic).filter(
-        LMSMapInstructorTopic.inst_map_id == mapping_id
-    ).first()
+        if not mapping:
+            raise HTTPException(status_code=404, detail="Mapping not found")
 
-    if not mapping:
-        raise HTTPException(status_code=404, detail="Mapping not found")
+        mapping.instructor_id = request.course_instructor_id
 
-    mapping.instructor_id = request.course_instructor_id
+        db.commit()
+        db.refresh(mapping)
 
-    db.commit()
-    db.refresh(mapping)
+        return {
+            "status": "success",
+            "message": "Instructor updated successfully"
+        }
 
-    return {
-        "status": True,
-        "message": "Instructor updated successfully"
-    }
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
 # -----------------------------
 # GET CUDOS TOPICS (Not yet imported)
 # -----------------------------
@@ -515,6 +549,7 @@ def import_cudos_topics(
     """Import selected topics from cudos_topic with instructor assignment"""
     try:
         imported_count = 0
+        imported_mappings = []
         
         for topic_id in topic_ids:
             # Check if already imported
@@ -535,14 +570,23 @@ def import_cudos_topics(
                     created_by=created_by
                 )
                 db.add(new_mapping)
+                db.flush()  # Get the ID before commit
+                imported_mappings.append({
+                    "topic_id": topic_id,
+                    "mapping_id": new_mapping.inst_map_id
+                })
                 imported_count += 1
         
         db.commit()
         
         if imported_count == 0:
-            return {"status": "success", "message": "All selected topics already imported"}
+            return {"status": "success", "message": "All selected topics already imported", "data": []}
         
-        return {"status": "success", "message": f"Successfully imported {imported_count} topics"}
+        return {
+            "status": "success", 
+            "message": f"Successfully imported {imported_count} topics",
+            "data": imported_mappings
+        }
     
     except Exception as e:
         db.rollback()
@@ -692,48 +736,48 @@ def add_schedule(
 def add_extra_class(
     mapping_id: int = Body(...),
     class_date: str = Body(...),
-    start_time: str = Body(None),
-    end_time: str = Body(None),
-    notes: str = Body(""),
-    created_by: int = Body(1),
+    start_time: Optional[str] = Body(None),
+    end_time: Optional[str] = Body(None),
+    notes: Optional[str] = Body(None),
     db: Session = Depends(get_db)
 ):
-    """Add an extra class for a topic mapping"""
+    """Add an extra class to topic lesson schedule"""
     try:
-        # Get the mapping to find the topic_id
+        # Get the mapping to find topic_id
         mapping = db.query(LMSMapInstructorTopic).filter(
             LMSMapInstructorTopic.inst_map_id == mapping_id
         ).first()
-        
+
         if not mapping:
-            raise HTTPException(status_code=404, detail="Topic mapping not found")
-        
-        class_dt = datetime.strptime(str(class_date).strip(), '%Y-%m-%d').date()
-        new_schedule = TopicLessonSchedule(
+            raise HTTPException(status_code=404, detail="Mapping not found")
+
+        # Create new lesson schedule for extra class
+        lesson = TopicLessonSchedule(
+            academic_batch_id=mapping.academic_batch_id,
+            semester_id=mapping.semester_id,
+            course_id=mapping.crs_id,
             topic_id=mapping.topic_id,
-            conduction_date=class_dt,
-            actual_delivery_date=class_dt,
-            created_by=created_by
+            portion_ref="Extra Class",
+            portion_per_hour="1",
+            conduction_date=datetime.strptime(class_date, "%Y-%m-%d").date() if class_date else None,
+            created_by=mapping.created_by
         )
-        
-        db.add(new_schedule)
+
+        db.add(lesson)
         db.commit()
-        db.refresh(new_schedule)
-        
-        return {
-            "status": "success",
-            "message": "Extra class added successfully",
-            "schedule_id": new_schedule.lesson_schedule_id
-        }
+
+        return {"message": "Extra class added successfully", "schedule_id": lesson.schedule_id}
+
     except Exception as e:
         db.rollback()
-        print(f"DEBUG: Error in add_extra_class: {e}")
+        print(f"ERROR in add_extra_class: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
-# -----------------------------
-# ADD NEW TOPIC
-# -----------------------------
+
+# ==============================
+# API 13 – Add New Topic
+# ==============================
 @router.post("/add_new_topic")
 def add_new_topic(
     academic_batch_id: int = Body(...),
@@ -742,39 +786,34 @@ def add_new_topic(
     section_id: int = Body(...),
     topic_title: str = Body(...),
     topic_code: str = Body(...),
-    topic_content: str = Body(""),
-    topic_hrs: str = Body(""),
+    topic_content: Optional[str] = Body(None),
+    topic_hrs: Optional[str] = Body(None),
     num_of_sessions: int = Body(1),
     instructor_id: int = Body(...),
     created_by: int = Body(1),
     db: Session = Depends(get_db)
 ):
-    """Add a new topic to LMS tables (not to cudos_topic)"""
+    """Add a new topic and import to LMS mapping"""
     try:
-        # First, add to cudos_topic as well? No, the user said only LMS tables.
-        # But to maintain consistency, perhaps add to cudos_topic first.
-        # The requirements say "add more topics to these tables lms_map_instructor_topic, topic_lesson_schedule, lms_map_portion_ls"
-        # So only LMS tables.
-        
-        # But cudos_topic has topic_id as primary key, so we need a topic_id.
-        # Perhaps generate a new topic_id or use a dummy one.
-        # To keep it simple, let's add to cudos_topic first to get a topic_id.
-        
+        # Create topic in cudos_topic
         new_topic = CudosTopic(
             topic_code=topic_code,
             topic_title=topic_title,
-            topic_content=topic_content,
-            topic_hrs=topic_hrs,
-            num_of_sessions=num_of_sessions,
+            topic_content=topic_content or "",
             academic_batch_id=academic_batch_id,
             semester_id=semester_id,
             course_id=course_id,
-            created_by=created_by
+            topic_hrs=topic_hrs,
+            num_of_sessions=num_of_sessions,
+            created_by=created_by,
+            created_date=datetime.now()
         )
+
         db.add(new_topic)
-        db.flush()  # To get the topic_id
-        
-        # Now add to LMS tables
+        db.commit()
+        db.refresh(new_topic)
+
+        # Add to LMS mapping
         new_mapping = LMSMapInstructorTopic(
             academic_batch_id=academic_batch_id,
             semester_id=semester_id,
@@ -782,27 +821,52 @@ def add_new_topic(
             section_id=section_id,
             topic_id=new_topic.topic_id,
             instructor_id=instructor_id,
-            created_by=created_by
+            created_by=created_by,
+            created_date=datetime.now()
         )
+
         db.add(new_mapping)
-        
-        # Add initial schedule
-        new_schedule = TopicLessonSchedule(
-            topic_id=new_topic.topic_id,
-            created_by=created_by
-        )
-        db.add(new_schedule)
-        
         db.commit()
-        db.refresh(new_mapping)
-        
+
         return {
-            "status": "success",
-            "message": "New topic added successfully",
+            "message": "Topic added successfully",
             "topic_id": new_topic.topic_id,
             "mapping_id": new_mapping.inst_map_id
         }
+
     except Exception as e:
         db.rollback()
-        print(f"DEBUG: Error in add_new_topic: {e}")
+        print(f"ERROR in add_new_topic: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ==============================
+# API – Update Mapping (Assign Instructor)
+# ==============================
+@router.put("/update_mapping/{mapping_id}")
+def update_mapping(
+    mapping_id: int,
+    instructor_id: int = Body(...),
+    db: Session = Depends(get_db)
+):
+    """Update mapping to assign instructor"""
+    try:
+        mapping = db.query(LMSMapInstructorTopic).filter(
+            LMSMapInstructorTopic.inst_map_id == mapping_id
+        ).first()
+
+        if not mapping:
+            raise HTTPException(status_code=404, detail="Mapping not found")
+
+        mapping.instructor_id = instructor_id
+        db.commit()
+
+        return {"status": "success", "message": "Instructor assigned successfully"}
+
+    except Exception as e:
+        db.rollback()
+        print(f"ERROR in update_mapping: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+

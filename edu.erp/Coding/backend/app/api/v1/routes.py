@@ -1,4 +1,3 @@
-
 print("✅ V1 ROUTES LOADED")
 from fastapi import APIRouter
 from ...api.auth import login
@@ -451,7 +450,7 @@ router.include_router(
 
 
 # Include auth routes
-router.include_router(login.router, prefix="/auth", tags=["auth"])
+# router.include_router(login.router, prefix="/auth", tags=["auth"])
 # router.include_router(register.router, prefix="/auth", tags=["auth"])
 #router.include_router(refresh_token.router, prefix="/auth", tags=["auth"])
 
@@ -1039,4 +1038,3 @@ router.include_router(
 #     prefix="/cudos/lab-category",
 #     tags=["Lab Category"]
 # )
-

@@ -9,12 +9,6 @@ from ..core.database import Base
 
 Base = declarative_base()
 
-# ============================================================
-# CUDOS TOPIC MODEL
-# Table: cudos_topic
-# Purpose: Master table for storing topic information
-# Used in: Topic management APIs for CRUD operations
-# ============================================================
 class CudosTopic(Base):
     __tablename__ = "cudos_topic"
 
@@ -35,6 +29,16 @@ class CudosTopic(Base):
     modified_by = Column(Integer)
     created_date = Column(Date)
     modified_date = Column(Date)
+
+class CudosMapCourseToCourseInstructor(Base):
+    __tablename__ = "cudos_map_courseto_course_instructor"
+
+    mcci_id = Column(Integer, primary_key=True)
+    academic_batch_id = Column(Integer)
+    crclm_term_id = Column(Integer)
+    crs_id = Column(Integer)
+    course_instructor_id = Column(Integer)   
+    section_id = Column(Integer)
 
 class Caste(Base):
     __tablename__ = 'caste'
@@ -71,7 +75,6 @@ class Country(Base):
     country_id = Column(Integer, primary_key=True, autoincrement=False)
     sortname = Column(String(50), nullable=True)
     name = Column(String(100), nullable=True)
-
 
 class FacultyTimeTable(Base):
     __tablename__ = 'faculty_time_table'
@@ -2954,10 +2957,8 @@ class IEMSUserRoleMaster(Base):
     __tablename__ = 'iems_user_role_master'
 
     user_role_id = Column(Integer, primary_key=True, nullable=False)
-    # user_role = Column(String(45), nullable=False)
-    role_name = Column(String(200), nullable=False)
-    # user_role_description = Column(String(225), nullable=False)
-    description = Column(Text, nullable=False)
+    user_role = Column(String(45), nullable=False)
+    user_role_description = Column(String(225), nullable=False)
     status = Column(SmallInteger, default=1, nullable=False)
     department_wise = Column(SmallInteger, default=0, nullable=False)
     core_role = Column(Boolean, default=False, nullable=False)
@@ -4082,10 +4083,20 @@ class LMSMapInstructorTopic(Base):
 class TopicLessonSchedule(Base):
     __tablename__ = 'topic_lesson_schedule'
 
-    lesson_schedule_id = Column(Integer, primary_key=True, autoincrement=True)
+    schedule_id = Column(Integer, primary_key=True, autoincrement=True)
+    academic_batch_id = Column(Integer, nullable=True)
+    semester_id = Column(Integer, nullable=True)
+    course_id = Column(Integer, nullable=True)
+    section_id = Column(Integer, nullable=True)
     topic_id = Column(Integer, nullable=False)
+    session_number = Column(Integer, nullable=True)
+    portion_ref = Column(String(500), nullable=True)
+    portion_per_hour = Column(String(100), nullable=True)
     conduction_date = Column(Date, nullable=True)
     actual_delivery_date = Column(Date, nullable=True)
+    start_time = Column(Time, nullable=True)
+    end_time = Column(Time, nullable=True)
+    status = Column(Integer, default=1)
     created_by = Column(Integer, nullable=True)
     modified_by = Column(Integer, nullable=True)
     created_date = Column(DateTime, nullable=True)
@@ -4111,17 +4122,6 @@ class LMSMapPortionLS(Base):
     modified_by = Column(Integer, nullable=True)
     created_date = Column(DateTime, nullable=True)
     modified_date = Column(DateTime, nullable=True)
-
-class CudosMapCourseToCourseInstructor(Base):
-    __tablename__ = "cudos_map_courseto_course_instructor"
-
-    mcci_id = Column(Integer, primary_key=True)
-    academic_batch_id = Column(Integer)
-    crclm_term_id = Column(Integer)
-    crs_id = Column(Integer)
-    course_instructor_id = Column(Integer)   
-    section_id = Column(Integer)
-
 
 class LMSCourseMaterialUpload(Base):
     __tablename__ = "lms_crs_material_upload"
