@@ -23,7 +23,13 @@ def fetch_role_list(db: Session):
         IEMSUserRoleMaster.user_role_id != 5
     ).all()
 
-    return [{"user_role_id": role.user_role_id, "user_role": role.user_role} for role in roles]
+    return [
+    {
+        "user_role_id": role.user_role_id,
+        "user_role": getattr(role, "user_role", None) or getattr(role, "role_name", None) or getattr(role, "role", None)
+    }
+    for role in roles
+]
 
 def get_user_designation(db: Session):
     designations = db.query(IEMSUserDesignation).all()

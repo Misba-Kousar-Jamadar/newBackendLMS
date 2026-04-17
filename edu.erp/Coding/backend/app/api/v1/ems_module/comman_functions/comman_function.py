@@ -6,11 +6,16 @@ from sqlalchemy.orm import Session
 from datetime import datetime, date
 
 from app.utils.set_password_helper import set_private_password, validate_old_password
+from app.db.models import CudosTopic, LMSMapPortionLS
 from .comman_function_utils import attendance_processing, cia_evaluate_processing, cia_processing, cia_see_processing, \
     drop, faculty_cia_processing, faculty_tw_processing, fetch_branch_change_students, fetch_evaluate_list, \
     fetch_in_eligible_list, fetch_students_attendance, get_absentee, get_branch_change, get_grace_attendance, \
     get_student_course, get_viva_absentee, grade_processing, result_finalize_grade_processing, see_evaluate_processing, \
     see_processing, tw_grade_processing, viva_processing, withdraw
+from fastapi import Query, Body, APIRouter
+from typing import Optional
+from sqlalchemy.orm import Session
+from app.core.database import get_db
 from .....utils.comman_function import get_department_permission
 from .comman_function_schema import AcademicBatchRequest, BatchCycleFilter, BloomDomainRequest, ChangePasswordRequest, \
     CheckCourseRequest, CheckEligibilityRequest, CheckGradeEvaluateRequest, CheckRevalDatesRequest, CityListRequest, \
@@ -32,6 +37,84 @@ from .....utils.http_return_helper import returnSuccess, returnException
 from .....core.database import get_db, get_db_pool
 
 router = APIRouter()
+
+
+# =========================================================
+# TOPIC MANAGEMENT - MISSING FUNCTIONS
+# =========================================================
+
+@router.get("/topics")
+def get_topics(
+    course_id: Optional[int] = Query(None),
+    semester_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db)
+):
+    """
+    Get topics for dropdown/combo box
+    Used by: topic_routes.py -> /comman_function/topics
+    """
+    try:
+        query = db.query(CudosTopic)
+        if course_id:
+            query = query.filter(CudosTopic.course_id == course_id)
+        if semester_id:
+            query = query.filter(CudosTopic.semester_id == semester_id)
+        
+        topics = query.order_by(CudosTopic.topic_code).all()
+        result = [
+            {
+                "value": topic.topic_id,
+                "label": f"{topic.topic_code or ''} - {topic.topic_title or 'Unnamed Topic'}",
+                "topic_id": topic.topic_id,
+                "topic_code": topic.topic_code,
+                "topic_title": topic.topic_title
+            }
+            for topic in topics
+        ]
+        return result
+    except Exception as e:
+        return {"status": False, "message": str(e), "data": []}
+
+
+@router.post("/map-lesson")
+def map_lesson(
+    topic_id: int = Body(...),
+    portion_ref: str = Body(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Map lesson/portion reference to topic
+    Used by: topic_routes.py -> /comman_function/map-lesson
+    """
+    try:
+        # Remove existing mapping for this topic/portion
+        db.query(LMSMapPortionLS).filter(
+            LMSMapPortionLS.topic_id == topic_id,
+            LMSMapPortionLS.portion_ref == portion_ref
+        ).delete()
+        
+        # Create new mapping
+        new_mapping = LMSMapPortionLS(
+            topic_id=topic_id,
+            portion_ref=portion_ref
+        )
+        db.add(new_mapping)
+        db.commit()
+        db.refresh(new_mapping)
+        
+        return {
+            "status": True,
+            "message": "Lesson mapped successfully",
+            "data": {
+                "topic_id": topic_id,
+                "portion_ref": portion_ref,
+                "portion_id": new_mapping.portion_id
+            }
+        }
+    except Exception as e:
+        db.rollback()
+        return {"status": False, "message": str(e)}
+
 
 
 @router.post("/fetch_result_year")

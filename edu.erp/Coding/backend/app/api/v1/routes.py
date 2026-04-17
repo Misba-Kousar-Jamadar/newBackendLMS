@@ -5,10 +5,15 @@ from app.api.v1.topic_management import topic_routes
 from ...api.v1.ems_module.configurations.department import department
 from ...api.v1.ems_module.comman_functions import comman_function
 from app.api.v1.material.material_routes import router as material_router
+from app.api.v1.student_assignment.student_assignment_routes import router as student_assignment_router
+
+from app.api.v1.conso_absentees_report.cons_absentees_report_routes import router as cons_absentees_router
+from app.api.v1.my_class.my_class_router import router as my_class_router
 
 router = APIRouter()
+router.include_router(student_assignment_router)
 router.include_router(material_router)
-
+router = APIRouter(tags=["Student Assignment"])
 
 from .announcement import router as announcement_router
 from .manage_assignment import router as manage_assignment_router
@@ -16,7 +21,7 @@ from .manage_quiz import router as manage_quiz_router
 from app.access_control.api.curriculum import router as curriculum_router
 from app.access_control.api.timetable import router as timetable_router
 from app.access_control.api.scheduled_classes import router as scheduled_classes_router
-
+from app.api.v1.topic_coverage.topic_coverage_router import router as topic_coverage_router
 
 # from app.api.v1.cudo_module.curriculum.delivery_method.curriculum_delivery_method import (
 #     router as curriculum_delivery_router
@@ -424,7 +429,7 @@ router.include_router(
 )
 router.include_router(
     manage_quiz_router,
-    prefix="/manage-quiz",
+    prefix="/manage_quiz",
     tags=["Manage Quiz"]
 )
 # router.include_router(
@@ -450,7 +455,7 @@ router.include_router(
 
 
 # Include auth routes
-# router.include_router(login.router, prefix="/auth", tags=["auth"])
+router.include_router(login.router, prefix="/auth", tags=["auth"])
 # router.include_router(register.router, prefix="/auth", tags=["auth"])
 #router.include_router(refresh_token.router, prefix="/auth", tags=["auth"])
 
@@ -476,7 +481,7 @@ router.include_router(scheduled_classes_router)
 router.include_router(department.router, prefix="/department", tags=["auth"])
 router.include_router(
     topic_routes.router,
-    prefix="/topic",
+    prefix="/topic_management",
     tags=["Topic Management"]
 )
 
@@ -485,6 +490,29 @@ router.include_router(
      prefix="/material",
      tags=["Material"]
 )
+router.include_router(
+    student_assignment_router,
+    prefix="/student_assignment"
+)
+
+router.include_router(
+    my_class_router,
+    prefix="/my-class",
+    tags=["My Class"]
+)
+
+router.include_router(
+    cons_absentees_router,
+    prefix="/conso_absentees_report",
+    tags=["Consolidated Absentees Report"]
+)
+
+router.include_router(
+    topic_coverage_router, 
+    prefix="/topic_coverage",
+    tags=["Topic Coverage And Tracking"]
+)
+
 # router.include_router(program.router, prefix="/program", tags=["auth"])
 # router.include_router(program_type.router, prefix="/program_type", tags=["auth"])
 
